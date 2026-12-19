@@ -16,5 +16,20 @@ services:
       interval: 5s
       retries: 10
 
+  app:
+    build: .
+    profiles: ["tools"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy    
+
+
+
 volumes:
   pgdata:
