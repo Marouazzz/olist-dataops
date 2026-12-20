@@ -214,12 +214,27 @@ and both totals exactly. Each of `order_item_id`, `shipping_limit_date`,
 `price` and `freight_value` had 112,650 non-null values before and after
 conversion. No new nulls were introduced.
 
-## PySpark checks for this snapshot
+## Verified Spark payment aggregation
 
-Aggregate items and payments separately by order before left joining them to
-orders. Expect 99,441 distinct orders and 99,441 rows in `staging.fct_orders`.
-Reconcile payment totals before and after joining. Keep missing payments
-distinct from zero totals and flag inconsistent delivery dates.
+`aggregate_payments()` returned 99,440 rows with 99,440 distinct order IDs.
+Payment counts summed to 103,886 and amounts summed to 16,008,872.12,
+matching the raw data. Left join these results to orders to retain the
+delivered order without a payment record from check 8.
+
+## Verified Spark order item aggregation
+
+Spark grouped 112,650 items into 98,666 rows with 98,666 distinct order IDs.
+Product prices totaled 13,591,643.70 and freight totaled 2,251,909.54.
+Both sums and the item count matched check 24. A left join from orders
+should retain the 775 orders without items identified in check 6.
+
+## Verified Spark joins
+
+After the three left joins, the in-memory `fct_orders` DataFrame contained
+99,441 rows and 99,441 distinct order IDs. Payments (16,008,872.12), product
+prices (13,591,643.70) and freight (2,251,909.54) matched the pre-join totals.
+This run did not write to staging. Check missing payments separately from
+zero totals and flag inconsistent delivery dates.
 
 ## Hypotheses and next checks
 
