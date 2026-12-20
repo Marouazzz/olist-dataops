@@ -1,0 +1,183 @@
+# Olist raw data exploration
+
+Results from Hajar's ingestion logs and psql output. Numbers refer to
+[exploration.sql](exploration.sql). Update each section as checks are completed.
+
+## Verified findings
+
+The schema check returned `raw`, `staging`, `marts` and `public`. PostgreSQL 16.16
+listed all nine raw tables. The displayed order date columns were text.
+`ingested_at` was a non-null timestamp with time zone defaulting to `now()`.
+
+**Planned checks.** Parse order dates in PySpark and flag nonempty values that
+fail conversion. Measure load freshness using `ingested_at` because the orders
+are historical. See check 20 for the orders snapshot.
+
+### 1. Ingestion
+
+Both consecutive runs completed with identical row counts. This checks for
+row accumulation. It does not prove that every value was identical.
+
+| Raw table | Rows per run |
+|---|---:|
+| customers | 99,441 |
+| geolocation | 1,000,163 |
+| order_items | 112,650 |
+| order_payments | 103,886 |
+| order_reviews | 99,224 |
+| orders | 99,441 |
+| products | 32,951 |
+| sellers | 3,095 |
+| category_translation | 71 |
+
+### 2–5. Keys and relationships
+
+| Check | Observed result | Implication for PySpark and quality checks |
+|---|---|---|
+| 2. Orders | 99,441 rows, 99,441 distinct order IDs, 0 null IDs | Keep one row per order in `fct_orders`. Test uniqueness and non-null IDs after joins. |
+| 3. Customers | 99,441 rows, 99,441 distinct `customer_id`, 96,096 distinct non-null `customer_unique_id` | Join on `customer_id`. Check nulls and reuse of `customer_unique_id` before grouping customers across orders. |
+| 4. Orders to customers | 0 unmatched orders | Each order matched exactly one customer row. Require a matching customer for every order. |
+| 5. Items | 112,650 rows, 98,666 distinct non-null order IDs | Aggregate items by order before joining. Check item keys and nulls before classifying repeated IDs as duplicates. |
+
+### 6. Orders without items — 775 confirmed
+
+| Order status | Orders without items |
+|---|---:|
+| canceled | 164 |
+| created | 5 |
+| invoiced | 2 |
+| shipped | 1 |
+| unavailable | 603 |
+| **Total** | **775** |
+
+The left join found 775 orders without items. That leaves 98,666 orders with
+items, matching the distinct order ID count in check 5. An inner join would
+drop 775 orders, including one marked `shipped`.
+
+**PySpark plan.** Aggregate items by order, then left join to orders. Keep a
+missing-items flag and report counts by status before setting failure rules.
+
+### 7. Payment coverage
+
+103,886 payment rows contain 99,440 distinct non-null order IDs.
+Check 14 confirms 4,446 additional payment rows beyond the first per order.
+
+### 8. One delivered order without a payment record
+
+Only order `bfbd0f9bdef84302105ad712db648a6c` had no matching payment row.
+Its status is `delivered`. Whether the customer paid is unknown.
+
+**Proposed rule.** Left join aggregated payments to orders. Preserve the missing
+amount as null and flag delivered orders without payment records for review.
+
+### 9. Payment amounts
+
+Of 103,886 payment rows, 0 had null amounts, 0 had negative amounts and 9
+had zero amounts. Zero passes the planned GX rule `payment_value >= 0`.
+Keep these rows in PySpark. Check 8 covers absent rows separately.
+
+### 10. Zero-value payments by method
+
+Six zero-value rows were labeled `voucher` and three were labeled `not_defined`.
+
+### 11. Order totals for the nine zero-value payments
+
+Eight orders had at least one zero payment. Five had positive totals
+(457.99, 74.16, 71.14, 171.57 and 122.04). Three had a single payment of 0.00.
+One order had 29 payment rows totaling 457.99, confirming multiple payments per order.
+
+**PySpark plan.** Sum all payments by order before joining to aggregated items.
+Reconcile totals after the join. Distinguish zero totals from missing payments.
+
+### 12. All three zero-total orders were canceled
+
+Each had a recorded payment of 0.00. The inner join excludes orders without
+payment records, including the delivered order in check 8.
+
+**Proposed rule.** Allow zero totals for canceled orders. Flag delivered orders
+with zero totals or missing payments separately for review.
+
+### 13. Payment key uniqueness
+
+No repeated `(order_id, payment_sequential)` pairs were found across 103,886
+payment rows.
+Keep distinct payments for each order when summing amounts in PySpark.
+
+### 14. Payment key completeness
+
+Both `order_id` and `payment_sequential` had zero nulls. Together with check 13,
+this makes the pair a candidate key in this snapshot. Test both columns for
+nulls and the pair for uniqueness before aggregation.
+
+### 15. Order item key
+
+All 112,650 rows had distinct `(order_id, order_item_id)` pairs. Neither column
+contained nulls. Keep every item when grouping by order in PySpark. Validate
+pair uniqueness and both non-null columns before aggregation on future loads.
+
+### 16. Prices and freight
+
+Across 112,650 items, both price and freight had 0 nulls and 0 negative values.
+Zero values were allowed and not counted separately. In PySpark, cast both
+fields to decimal, validate non-null and non-negative amounts, then sum each
+separately by order.
+
+### 17. Customer delivery dates by status
+
+| Status | Orders | Missing delivery date |
+|---|---:|---:|
+| delivered | 96,478 | 8 |
+| canceled | 625 | 619 |
+| shipped | 1,107 | 1,107 |
+| unavailable | 609 | 609 |
+| invoiced | 314 | 314 |
+| processing | 301 | 301 |
+| created | 5 | 5 |
+| approved | 2 | 2 |
+
+Eight delivered orders lacked a date and six canceled orders had one.
+Flag both cases for review. In PySpark, retain the orders but calculate
+delivery duration only for delivered orders with valid purchase and delivery
+timestamps. Never substitute the estimated delivery date for a missing actual date.
+
+### 18. Delivery chronology
+
+Zero recorded deliveries preceded purchase where both timestamps were present.
+In PySpark, check that delivery is at or after purchase before calculating
+duration. Check missing timestamps separately because SQL comparisons skip nulls.
+
+### 19. Purchase dates
+
+All 99,441 orders had a purchase timestamp. Purchases ranged from
+2016-09-04 21:15:19 to 2018-10-17 17:30:18. Use the purchase day to group
+orders for `revenue_daily` and `ingested_at` to measure time since loading.
+
+### 20. Orders ingestion freshness
+
+On 2026-12-20 at 14:30:08 UTC, the latest `raw.orders.ingested_at` was
+12:38:20 UTC that day. The measured age was **1.86 hours**. This is a sample
+for `data_freshness_hours`. No pass/fail threshold has been agreed.
+
+### 21. Ingestion timestamps across four core tables
+
+Both MIN and MAX were `2026-12-20 12:38:20.391208+00` in `orders`, `customers`,
+`order_items` and `order_payments`. This matches the expected transaction start
+time. Rollback on failure remains untested.
+
+### 22. Ingestion timestamps across all nine tables
+
+The minimum and maximum in `products`, `sellers`, `geolocation`, `order_reviews`
+and `category_translation` also matched `2026-12-20 12:38:20.391208+00`.
+All nine raw tables share one recorded ingestion time.
+
+## PySpark checks for this snapshot
+
+Aggregate items and payments separately by order before left joining them to
+orders. Expect 99,441 distinct orders and 99,441 rows in `staging.fct_orders`.
+Reconcile payment totals before and after joining. Keep missing payments
+distinct from zero totals and flag inconsistent delivery dates.
+
+## Hypotheses and next checks
+
+1. Canceled and unavailable orders account for 767 cases. Their status may explain the missing items. Investigate the shipped order before classifying it as a data error.
+2. Test rollback on disposable data by failing a load and checking that the previous rows remain intact.
