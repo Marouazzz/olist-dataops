@@ -178,6 +178,42 @@ as strings and `ingested_at` as a timestamp. Parse the five order date fields
 before calculating durations. Spark's nullable flag allows nulls in the schema
 and does not measure how many values are missing.
 
+## Verified Spark timestamp conversion
+
+All five fields changed from string to timestamp. Non-null counts matched
+before and after `clean_orders()` across 99,441 orders.
+
+| Field | Before | After |
+|---|---:|---:|
+| order_purchase_timestamp | 99,441 | 99,441 |
+| order_approved_at | 99,281 | 99,281 |
+| order_delivered_carrier_date | 97,658 | 97,658 |
+| order_delivered_customer_date | 96,476 | 96,476 |
+| order_estimated_delivery_date | 99,441 | 99,441 |
+
+Check 17 explains the 96,476 delivery dates. Of 96,478 delivered orders,
+8 lacked dates, while 6 canceled orders had dates. This check detects new
+nulls but does not verify exact timestamp values.
+
+## Spark payment conversion
+
+`clean_payments()` returned 103,886 rows, matching the raw count.
+`payment_sequential` and `payment_installments` became integers.
+`payment_value` became decimal(12,2) and summed to **16,008,872.12**.
+PostgreSQL check 23 returned **16,008,872.12**, an exact match (difference
+0.00). Each of the three converted columns had 103,886 non-null values
+before and after cleaning. No new nulls were introduced.
+
+## Spark order item conversion
+
+`clean_order_items()` returned 112,650 rows, matching the raw count.
+Spark reported an integer item sequence, a timestamp shipping deadline
+and decimal(12,2) amounts. Product prices totaled **13,591,643.70** and
+freight totaled **2,251,909.54**. PostgreSQL check 24 matched the row count
+and both totals exactly. Each of `order_item_id`, `shipping_limit_date`,
+`price` and `freight_value` had 112,650 non-null values before and after
+conversion. No new nulls were introduced.
+
 ## PySpark checks for this snapshot
 
 Aggregate items and payments separately by order before left joining them to

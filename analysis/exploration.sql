@@ -158,3 +158,13 @@ UNION ALL SELECT 'sellers', MIN(ingested_at), MAX(ingested_at) FROM raw.sellers
 UNION ALL SELECT 'geolocation', MIN(ingested_at), MAX(ingested_at) FROM raw.geolocation
 UNION ALL SELECT 'order_reviews', MIN(ingested_at), MAX(ingested_at) FROM raw.order_reviews
 UNION ALL SELECT 'category_translation', MIN(ingested_at), MAX(ingested_at) FROM raw.category_translation;
+
+-- 23. Compare the raw payment total with Spark's cleaned decimal sum.
+SELECT SUM(payment_value::numeric) AS total_payments
+FROM raw.order_payments;
+
+-- 24. Compare raw item counts and monetary totals with cleaned Spark data.
+SELECT COUNT(*) AS total_rows,
+       SUM(price::numeric) AS total_price,
+       SUM(freight_value::numeric) AS total_freight
+FROM raw.order_items;
