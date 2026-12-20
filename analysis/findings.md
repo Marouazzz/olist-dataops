@@ -236,6 +236,23 @@ prices (13,591,643.70) and freight (2,251,909.54) matched the pre-join totals.
 This run did not write to staging. Check missing payments separately from
 zero totals and flag inconsistent delivery dates.
 
+## Spark daily revenue
+
+Spark grouped 96,478 delivered orders into 612 purchase dates. Recorded
+payments totaled 15,422,461.77. PostgreSQL check 25 matched all three totals
+and the one missing payment. Individual daily amounts and averages were
+not compared day by day.
+The only delivered order purchased on 2016-09-15 had no payment record.
+Daily revenue and average payment were both null that day. Keep the date
+and flag the missing payment rather than reporting zero revenue.
+
+## Spark customer totals
+
+The customer DataFrame had 93,358 rows and 93,358 distinct non-null
+`customer_unique_id` values. Its 96,478 delivered orders and 15,422,461.77
+in recorded payments matched daily revenue totals. The missing payment
+remains unknown. These checks ran in Spark before writing to staging.
+
 ## Hypotheses and next checks
 
 1. Canceled and unavailable orders account for 767 cases. Their status may explain the missing items. Investigate the shipped order before classifying it as a data error.

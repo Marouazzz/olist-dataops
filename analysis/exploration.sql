@@ -168,3 +168,12 @@ SELECT COUNT(*) AS total_rows,
        SUM(price::numeric) AS total_price,
        SUM(freight_value::numeric) AS total_freight
 FROM raw.order_items;
+
+-- 25. Reconcile Spark daily revenue totals against raw delivered orders.
+SELECT COUNT(DISTINCT o.order_purchase_timestamp::date) AS total_days,
+       COUNT(DISTINCT o.order_id) AS delivered_orders,
+       SUM(p.payment_value::numeric) AS total_revenue,
+       COUNT(*) FILTER (WHERE p.order_id IS NULL) AS missing_payments
+FROM raw.orders o
+LEFT JOIN raw.order_payments p ON o.order_id = p.order_id
+WHERE o.order_status = 'delivered';
