@@ -1,2 +1,5 @@
 # Ingestion
 psycopg[binary]==3.2.*
+
+# Data processing
+pyspark==3.5.*

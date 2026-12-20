@@ -170,6 +170,14 @@ The minimum and maximum in `products`, `sellers`, `geolocation`, `order_reviews`
 and `category_translation` also matched `2026-12-20 12:38:20.391208+00`.
 All nine raw tables share one recorded ingestion time.
 
+## Verified Spark JDBC read
+
+PySpark 3.5.10 read `raw.orders` through PostgreSQL JDBC 42.7.4. The DataFrame
+count matched SQL check 2 at 99,441 rows. Spark reported all eight CSV columns
+as strings and `ingested_at` as a timestamp. Parse the five order date fields
+before calculating durations. Spark's nullable flag allows nulls in the schema
+and does not measure how many values are missing.
+
 ## PySpark checks for this snapshot
 
 Aggregate items and payments separately by order before left joining them to
