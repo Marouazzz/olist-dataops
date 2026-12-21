@@ -1,0 +1,71 @@
+name: Olist DataOps CI
+
+# Run automatically on pull requests targeting main
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gate:
+    name: CI Quality Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Download repository source code
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Generate temporary database credentials
+      - name: Configure CI environment
+        run: |
+          umask 077
+          echo "POSTGRES_USER=olist_ci" > .env
+          echo "POSTGRES_DB=olist" >> .env
+          echo "POSTGRES_HOST=postgres" >> .env
+          echo "POSTGRES_PORT=5432" >> .env
+          echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+
+      # Validate Docker Compose configuration
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      # Build application image
+      - name: Build Docker image
+        run: docker compose build app
+
+      # Start temporary PostgreSQL database
+      - name: Start PostgreSQL
+        run: docker compose up -d --wait postgres
+
+      # Check Python code quality
+      - name: Run Ruff
+        run: docker compose run --rm app ruff check .
+
+      # Execute automated tests
+      - name: Run Pytest, Chispa and GX tests
+        run: |
+          docker compose run --rm app python -m pytest tests/ -v --junitxml=test-results.xml
+
+      # Save test results even when tests fail
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results.xml
+          if-no-files-found: warn
+
+      # Display success message
+      - name: Quality Gate passed
+        run: echo "CI QUALITY GATE PASSED"
+
+      # Remove temporary CI containers and volumes
+      - name: Cleanup CI environment
+        if: always()
+        run: docker compose down -v
