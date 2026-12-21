@@ -260,6 +260,45 @@ On 2026-12-21, the Spark runner reported successful writes to
 PostgreSQL check 26 confirmed all three Spark row counts after writing:
 99,441 orders, 612 daily revenue rows and 93,358 customers.
 
+## First GX run on staging orders
+
+All six checks passed on `staging.fct_orders`: unique order IDs, non-null
+order IDs, customer IDs and purchase timestamps, non-negative recorded payments,
+and 90,000–110,000 rows. This run did not check customer references or freshness.
+The payment range check passed despite the missing payment in check 8.
+
+## GX referential integrity
+
+The second run passed all seven checks. No staged order referenced a
+customer ID missing from raw.customers. Freshness was not tested in this run.
+
+## GX freshness
+
+All eight checks passed on the third run. At validation time, every staged
+order had an ingestion timestamp within the previous 24 hours. This run
+did not test failure handling or publish data to marts.
+
+## Controlled GX failure
+
+Raising the minimum from 90,000 to 100,000 for 99,441 staged orders caused
+only the volume check to fail. GX reported 7/8 passed (87.50%) and the gate
+failed. The test changed the rule, left the data intact and did not exercise
+publication or rollback.
+
+## First successful publication
+
+The publisher reported a successful commit after all eight order checks passed.
+It inserted 99,441 rows into `marts.fct_orders`, 612 into `marts.revenue_daily`
+and 93,358 into `marts.customers`. Check 29 confirmed all three counts from
+a separate PostgreSQL connection after commit.
+
+## Rejected publication
+
+An in-memory test required exactly one order. The eight normal checks passed,
+the extra check failed, and the publisher stopped before writing to marts.
+The numeric exit code was not captured in the log. Rollback after a write
+failure remains untested.
+
 ## Hypotheses and next checks
 
 1. Canceled and unavailable orders account for 767 cases. Their status may explain the missing items. Investigate the shipped order before classifying it as a data error.

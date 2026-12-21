@@ -182,3 +182,21 @@ WHERE o.order_status = 'delivered';
 SELECT 'fct_orders' AS table_name, COUNT(*) AS total_rows FROM staging.fct_orders
 UNION ALL SELECT 'revenue_daily', COUNT(*) FROM staging.revenue_daily
 UNION ALL SELECT 'customers', COUNT(*) FROM staging.customers;
+
+-- 27. GX requires zero staged orders without a matching raw customer.
+SELECT o.order_id
+FROM staging.fct_orders o
+LEFT JOIN raw.customers c ON o.customer_id = c.customer_id
+WHERE c.customer_id IS NULL;
+
+-- 28. GX expects zero missing, stale or future ingestion timestamps.
+SELECT order_id
+FROM staging.fct_orders
+WHERE ingested_at IS NULL
+   OR ingested_at < NOW() - INTERVAL '24 hours'
+   OR ingested_at > NOW();
+
+-- 29. Verify committed business table counts from a separate connection.
+SELECT 'fct_orders' AS table_name, COUNT(*) AS total_rows FROM marts.fct_orders
+UNION ALL SELECT 'revenue_daily', COUNT(*) FROM marts.revenue_daily
+UNION ALL SELECT 'customers', COUNT(*) FROM marts.customers;

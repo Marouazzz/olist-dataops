@@ -3,3 +3,6 @@ psycopg[binary]==3.2.*
 
 # Data processing
 pyspark==3.5.*
+
+# Data quality
+great-expectations[postgresql]==1.25.0
