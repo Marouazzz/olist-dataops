@@ -1,10 +1,9 @@
 """Orchestrate the Olist DataOps pipeline with Apache Airflow."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
-
 
 # Default configuration shared by pipeline tasks
 default_args = {
@@ -18,7 +17,7 @@ with DAG(
     dag_id="olist_pipeline",
     description="Olist ingestion, transformation and quality pipeline",
     default_args=default_args,
-    start_date=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    start_date=datetime(2026, 12, 1, tzinfo=UTC),
     schedule="@daily",
     catchup=False,
     max_active_runs=1,
