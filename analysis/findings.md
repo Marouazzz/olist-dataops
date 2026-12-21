@@ -253,6 +253,13 @@ The customer DataFrame had 93,358 rows and 93,358 distinct non-null
 in recorded payments matched daily revenue totals. The missing payment
 remains unknown. These checks ran in Spark before writing to staging.
 
+## First staging write
+
+On 2026-12-21, the Spark runner reported successful writes to
+`staging.fct_orders`, `staging.revenue_daily` and `staging.customers`.
+PostgreSQL check 26 confirmed all three Spark row counts after writing:
+99,441 orders, 612 daily revenue rows and 93,358 customers.
+
 ## Hypotheses and next checks
 
 1. Canceled and unavailable orders account for 767 cases. Their status may explain the missing items. Investigate the shipped order before classifying it as a data error.

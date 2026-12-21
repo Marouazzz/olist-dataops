@@ -177,3 +177,8 @@ SELECT COUNT(DISTINCT o.order_purchase_timestamp::date) AS total_days,
 FROM raw.orders o
 LEFT JOIN raw.order_payments p ON o.order_id = p.order_id
 WHERE o.order_status = 'delivered';
+
+-- 26. Verify the three persisted staging row counts against Spark.
+SELECT 'fct_orders' AS table_name, COUNT(*) AS total_rows FROM staging.fct_orders
+UNION ALL SELECT 'revenue_daily', COUNT(*) FROM staging.revenue_daily
+UNION ALL SELECT 'customers', COUNT(*) FROM staging.customers;
