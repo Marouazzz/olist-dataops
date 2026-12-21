@@ -4,3 +4,5 @@ data/raw/
 __pycache__/
 
 .vscode/
+# Airflow runtime files
+gunicorn.ctl
