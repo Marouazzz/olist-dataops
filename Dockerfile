@@ -25,3 +25,13 @@ RUN python -m venv /opt/airflow-venv && \
 ENV AIRFLOW_HOME=/opt/airflow
 
 RUN mkdir -p /opt/airflow
+
+# Copy application source code into the Docker image
+COPY ingestion/ /app/ingestion/
+COPY spark_jobs/ /app/spark_jobs/
+COPY data_quality/ /app/data_quality/
+COPY dags/ /app/dags/
+
+# Configure application paths
+ENV PYTHONPATH=/app
+ENV AIRFLOW__CORE__DAGS_FOLDER=/app/dags
