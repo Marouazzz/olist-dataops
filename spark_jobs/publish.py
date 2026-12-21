@@ -7,7 +7,6 @@ from psycopg import sql
 
 from data_quality.validate import main as validate_data
 
-
 TABLES = [
     "fct_orders",
     "revenue_daily",

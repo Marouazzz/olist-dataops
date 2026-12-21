@@ -6,3 +6,8 @@ pyspark==3.5.*
 
 # Data quality
 great-expectations[postgresql]==1.25.0
+
+# Automated testing and code quality
+pytest>=8.0,<9.0
+chispa>=0.11,<0.12
+ruff>=0.9,<1.0
