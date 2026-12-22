@@ -1,0 +1,11 @@
+# Automatically configure Prometheus in Grafana
+apiVersion: 1
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    uid: eg81p84whghz4b
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
