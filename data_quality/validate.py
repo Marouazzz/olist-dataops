@@ -1,5 +1,5 @@
 """Validate staging orders using Great Expectations."""
-
+import json
 import os
 
 import great_expectations as gx
@@ -119,6 +119,19 @@ def main():
     print(f"Success rate: {success_rate:.2f}%")
     print("=========================================")
 
+        # Save quality results for the monitoring task
+    report_path = os.getenv("DQ_REPORT_PATH")
+
+    if report_path:
+        report = {
+            "success_rate": success_rate,
+            "failed_expectations": failed,
+            "total_expectations": total,
+        }
+
+        with open(report_path, "w", encoding="utf-8") as file:
+            json.dump(report, file, indent=4)
+    
     # Block publication if any expectation fails
     if failed > 0:
         print("QUALITY GATE FAILED")
