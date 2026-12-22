@@ -106,6 +106,8 @@ services:
   grafana:
     image: grafana/grafana:12.1.0
     container_name: olist-grafana
+    environment:
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -113,6 +115,7 @@ services:
       - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./monitoring/grafana/olist-dashboard.json:/etc/grafana/dashboards/olist-dashboard.json:ro
+      - ./monitoring/alerting:/etc/grafana/provisioning/alerting:ro
     depends_on:
       - prometheus
 
