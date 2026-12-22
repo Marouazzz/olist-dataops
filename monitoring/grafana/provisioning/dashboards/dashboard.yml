@@ -1,0 +1,15 @@
+# Automatically load the Olist dashboard
+apiVersion: 1
+
+providers:
+  - name: Olist DataOps
+    orgId: 1
+    folder: Olist
+    type: file
+    disableDeletion: true
+    editable: true
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+
+    options:
+      path: /etc/grafana/dashboards

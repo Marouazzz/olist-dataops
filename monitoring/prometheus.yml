@@ -1,0 +1,10 @@
+# Global Prometheus configuration
+global:
+  scrape_interval: 15s
+
+# Define metrics collection targets
+scrape_configs:
+  - job_name: "pushgateway"
+    honor_labels: true
+    static_configs:
+      - targets: ["pushgateway:9091"]

@@ -80,6 +80,44 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
+  # Receive metrics from the Airflow pipeline
+  pushgateway:
+    image: prom/pushgateway:v1.11.1
+    ports:
+      - "127.0.0.1:9091:9091"
+
+    # Collect and store pipeline metrics
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: olist-prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    depends_on:
+      - pushgateway  
+
+  # Visualize pipeline and data quality metrics
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: olist-grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/olist-dashboard.json:/etc/grafana/dashboards/olist-dashboard.json:ro
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
   airflow_data:
+  prometheus_data:
+  grafana_data:
