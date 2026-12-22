@@ -31,6 +31,7 @@ COPY ingestion/ /app/ingestion/
 COPY spark_jobs/ /app/spark_jobs/
 COPY data_quality/ /app/data_quality/
 COPY dags/ /app/dags/
+COPY monitoring/ /app/monitoring/
 
 # Configure application paths
 ENV PYTHONPATH=/app

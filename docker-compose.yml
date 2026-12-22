@@ -14,6 +14,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__WEBSERVER__WORKERS: "2"
     AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "1"
     PYTHONPATH: /app
+    PUSHGATEWAY_URL: http://pushgateway:9091
   volumes:
     - .:/app
     - airflow_data:/opt/airflow

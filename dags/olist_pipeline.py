@@ -44,6 +44,10 @@ with DAG(
         bash_command="/usr/local/bin/python -m data_quality.validate",
         cwd="/app",
         retries=0,
+        env={
+            "DQ_REPORT_PATH": "/opt/airflow/report_{{ run_id }}.json",
+        },
+        append_env=True,
     )
 
     # Task 4: Publish validated data into marts
@@ -53,5 +57,20 @@ with DAG(
         cwd="/app",
     )
 
+    # Task 5: Export data quality metrics to Pushgateway
+    export_metrics = BashOperator(
+        task_id="export_metrics",
+        bash_command="/usr/local/bin/python -m monitoring.export_metrics",
+        cwd="/app",
+        trigger_rule="all_done",
+        env={
+            "DQ_REPORT_PATH": "/opt/airflow/report_{{ run_id }}.json",
+        },
+        append_env=True,
+    )
+
+    
+
     # Define task dependencies
-    ingest_olist >> spark_transform >> validate_data >> publish_data
+    ingest_olist >> spark_transform >> validate_data
+    validate_data >> [publish_data, export_metrics]
