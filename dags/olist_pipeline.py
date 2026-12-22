@@ -1,9 +1,57 @@
 """Orchestrate the Olist DataOps pipeline with Apache Airflow."""
 
+import os
+import subprocess
 from datetime import UTC, datetime, timedelta
 
 from airflow import DAG
 from airflow.operators.bash import BashOperator
+from airflow.operators.python import PythonOperator
+
+
+def export_pipeline_metrics(**context):
+    """Calculate pipeline execution metrics and export them."""
+
+    # Get the current DAG execution
+    dag_run = context["dag_run"]
+
+    # Get the publication task
+    publish_task = dag_run.get_task_instance(
+        task_id="publish_data"
+    )
+
+    # Determine whether the pipeline succeeded
+    pipeline_success = 1 if publish_task.state == "success" else 0
+
+    # Calculate elapsed time since the pipeline started
+    duration_seconds = (
+        datetime.now(UTC) - dag_run.start_date
+    ).total_seconds()
+
+    # Display execution metrics in Airflow logs
+    print(f"Pipeline success: {pipeline_success}")
+    print(f"Pipeline duration: {duration_seconds:.2f} seconds")
+        # Copy existing environment variables
+    env = os.environ.copy()
+
+    # Add pipeline execution metrics
+    env["PIPELINE_SUCCESS"] = str(pipeline_success)
+    env["PIPELINE_DURATION_SECONDS"] = str(duration_seconds)
+
+    # Identify the report of the current DAG run
+    env["DQ_REPORT_PATH"] = f"/opt/airflow/report_{dag_run.run_id}.json"
+
+    # Execute the monitoring script
+    subprocess.run(
+        ["/usr/local/bin/python", "-m", "monitoring.export_metrics"],
+        env=env,
+        cwd="/app",
+        check=True,
+    )
+
+    # Preserve the failed status of the pipeline
+    if pipeline_success == 0:
+        raise RuntimeError("Pipeline failed before metrics export")
 
 # Default configuration shared by pipeline tasks
 default_args = {
@@ -57,20 +105,15 @@ with DAG(
         cwd="/app",
     )
 
-    # Task 5: Export data quality metrics to Pushgateway
-    export_metrics = BashOperator(
+    # Task 5: Calculate and export pipeline metrics
+    export_metrics = PythonOperator(
         task_id="export_metrics",
-        bash_command="/usr/local/bin/python -m monitoring.export_metrics",
-        cwd="/app",
+        python_callable=export_pipeline_metrics,
         trigger_rule="all_done",
-        env={
-            "DQ_REPORT_PATH": "/opt/airflow/report_{{ run_id }}.json",
-        },
-        append_env=True,
+        retries=0,
     )
-
-    
 
     # Define task dependencies
     ingest_olist >> spark_transform >> validate_data
-    validate_data >> [publish_data, export_metrics]
+    validate_data >> publish_data >> export_metrics
+    
