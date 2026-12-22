@@ -6,7 +6,13 @@ import psycopg
 from prometheus_client import CollectorRegistry, Gauge, push_to_gateway
 
 
-def export_metrics(success_rate, failed_expectations, freshness_hours):
+def export_metrics(
+    success_rate,
+    failed_expectations,
+    freshness_hours,
+    pipeline_success,
+    duration_seconds,
+):
     """Send data quality metrics to Prometheus Pushgateway."""
 
     # Create a registry to group our metrics
@@ -37,6 +43,13 @@ def export_metrics(success_rate, failed_expectations, freshness_hours):
     failures.set(failed_expectations)
     freshness.set(freshness_hours)
 
+    # Add pipeline metrics to the same registry
+    add_pipeline_metrics(
+        registry,
+        pipeline_success,
+        duration_seconds,
+    )
+
     # Get Pushgateway address from environment variables
     gateway = os.environ["PUSHGATEWAY_URL"]
 
@@ -46,6 +59,27 @@ def export_metrics(success_rate, failed_expectations, freshness_hours):
         job="olist_pipeline",
         registry=registry,
     )
+
+def add_pipeline_metrics(registry, pipeline_success, duration_seconds):
+    """Register pipeline execution metrics."""
+
+    # Pipeline execution status: 1 for success, 0 for failure
+    status = Gauge(
+        "pipeline_success",
+        "Pipeline execution status",
+        registry=registry,
+    )
+
+    # Total pipeline execution time in seconds
+    duration = Gauge(
+        "pipeline_duration_seconds",
+        "Pipeline execution duration in seconds",
+        registry=registry,
+    )
+
+    # Assign actual execution values
+    status.set(pipeline_success)
+    duration.set(duration_seconds)
 
 def get_data_freshness():
     """Calculate hours since the last data ingestion."""
@@ -68,13 +102,40 @@ def get_data_freshness():
 
         result = cur.fetchone()[0]
         return float(result) if result is not None else None    
-
 def main():
-    """Read quality results and export pipeline metrics."""
+    """Export available quality and pipeline metrics."""
 
-    # Read the validation report
+    # Read pipeline execution metrics
+    pipeline_success = int(os.environ["PIPELINE_SUCCESS"])
+    duration_seconds = float(os.environ["PIPELINE_DURATION_SECONDS"])
+
+    # Locate the validation report
     report_path = os.environ["DQ_REPORT_PATH"]
 
+    # Handle failures before data validation
+    if not os.path.exists(report_path):
+        print("Validation report unavailable")
+
+        registry = CollectorRegistry()
+
+        add_pipeline_metrics(
+            registry,
+            pipeline_success,
+            duration_seconds,
+        )
+
+        push_to_gateway(
+            os.environ["PUSHGATEWAY_URL"],
+            job="olist_pipeline",
+            registry=registry,
+        )
+
+        print("Pipeline metrics exported successfully")
+        if pipeline_success == 1:
+            raise RuntimeError("Missing validation report after successful publication")
+        return
+
+    # Read the validation report
     with open(report_path, encoding="utf-8") as file:
         report = json.load(file)
 
@@ -84,15 +145,19 @@ def main():
     if freshness_hours is None:
         raise ValueError("Data freshness is unavailable")
 
-    # Send metrics to Pushgateway
+    # Export all five metrics
     export_metrics(
         success_rate=report["success_rate"],
         failed_expectations=report["failed_expectations"],
         freshness_hours=freshness_hours,
+        pipeline_success=pipeline_success,
+        duration_seconds=duration_seconds,
     )
 
     print("Metrics exported successfully")
 
 
 if __name__ == "__main__":
-    main()        
+    main()
+
+
