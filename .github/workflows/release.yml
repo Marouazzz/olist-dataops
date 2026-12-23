@@ -1,6 +1,6 @@
-name: Build and Publish Docker Image
+name: Build, Publish and Deploy
 
-# Publish after changes are merged into main
+# Run after changes are merged into main
 on:
   push:
     branches:
@@ -8,18 +8,38 @@ on:
 
 permissions:
   contents: read
-  packages: write
+
+# Only one deployment at a time
+concurrency:
+  group: deploy-olist
 
 jobs:
+  # 1. Run the same checks and tests as on pull requests
+  quality-gate:
+    name: Quality gate
+    uses: ./.github/workflows/ci.yml
+
+  # 2. Publish the image, only if the quality gate passed
   publish:
     name: Publish image to GHCR
+    needs: quality-gate
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
 
     steps:
       # Download the repository
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      # Image names must be in lowercase
+      - name: Choose the image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
 
       # Authenticate to GitHub Container Registry
       - name: Login to GHCR
@@ -30,18 +50,69 @@ jobs:
             -u "${{ github.actor }}" --password-stdin
 
       # Build a versioned Docker image
+      # Without provenance, the image has a simple format that kind can load
       - name: Build Docker image
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
         run: |
-          IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}
-
-          docker build \
+          docker build --provenance=false \
             -t "$IMAGE:latest" \
             -t "$IMAGE:$GITHUB_SHA" .
 
       # Publish both image tags
       - name: Push Docker image
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
         run: |
-          IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}
-
           docker push "$IMAGE:$GITHUB_SHA"
           docker push "$IMAGE:latest"
+
+  # 3. Deploy to the kind cluster, from the runner on the laptop
+  deploy:
+    name: Deploy to Kubernetes
+    needs: publish
+    runs-on: [self-hosted, olist]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    env:
+      IMAGE: ${{ needs.publish.outputs.image }}
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      # Download the Helm charts of this exact version
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Stop early if the cluster is not running
+      - name: Check the cluster
+        run: kubectl --context kind-olist get nodes
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo %GHCR_TOKEN%| docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Download the image
+        run: docker pull "%IMAGE%:%GITHUB_SHA%"
+
+      - name: Copy the image into kind
+        run: kind load docker-image "%IMAGE%:%GITHUB_SHA%" --name olist
+
+      # Wait until the new version is ready
+      - name: Deploy the platform
+        run: helm upgrade olist infra/helm/olist -n olist --kube-context kind-olist --set "image.repository=%IMAGE%" --set-string "image.tag=%GITHUB_SHA%" --wait --timeout 10m
+
+      - name: Deploy the monitoring
+        run: helm upgrade monitoring infra/helm/monitoring -n monitoring --kube-context kind-olist --wait --timeout 10m
+
+      # Show the version that is now running
+      - name: Show the deployed version
+        run: kubectl --context kind-olist get deployment airflow -n olist -o wide
+
+      - name: Logout from GHCR
+        if: always()
+        run: docker logout ghcr.io

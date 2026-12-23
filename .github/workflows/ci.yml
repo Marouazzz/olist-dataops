@@ -6,6 +6,8 @@ on:
     branches:
       - main
   workflow_dispatch:
+  # Let the release workflow run this same quality gate
+  workflow_call:
 
 permissions:
   contents: read
