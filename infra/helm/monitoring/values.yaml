@@ -1,0 +1,13 @@
+# Settings you may want to change. The templates read them from here.
+
+prometheus:
+  image: prom/prometheus:v3.5.0
+  storage: 2Gi
+  # How long Prometheus keeps the history
+  retention: 7d
+  # Pushgateway runs in the "olist" namespace, next to the pipeline
+  pushgatewayAddress: pushgateway.olist.svc.cluster.local:9091
+
+grafana:
+  image: grafana/grafana:12.1.0
+  storage: 1Gi

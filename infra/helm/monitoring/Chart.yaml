@@ -1,0 +1,4 @@
+apiVersion: v2
+name: monitoring
+description: Prometheus and Grafana for the Olist pipeline
+version: 0.1.0
