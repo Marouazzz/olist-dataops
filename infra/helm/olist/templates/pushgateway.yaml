@@ -1,0 +1,41 @@
+# Receives the results of each pipeline run. Prometheus will read them in step 3.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pushgateway
+spec:
+  selector:
+    app: pushgateway
+  ports:
+    - port: 9091
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pushgateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pushgateway
+  template:
+    metadata:
+      labels:
+        app: pushgateway
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: pushgateway
+          image: {{ .Values.pushgateway.image }}
+          ports:
+            - containerPort: 9091
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9091
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

@@ -1,0 +1,19 @@
+# Settings you may want to change. The templates read them from here.
+
+# Image with the pipeline code and Airflow, built from the repository Dockerfile
+image:
+  repository: olist-dataops-app
+  tag: local
+
+postgres:
+  image: postgres:16
+  storage: 5Gi
+
+airflow:
+  # Space for the CSV files (about 120 MB)
+  csvStorage: 1Gi
+  # Space for the logs and quality reports
+  homeStorage: 2Gi
+
+pushgateway:
+  image: prom/pushgateway:v1.11.1

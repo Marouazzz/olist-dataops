@@ -1,0 +1,4 @@
+apiVersion: v2
+name: olist
+description: PostgreSQL, Airflow and Pushgateway for the Olist pipeline
+version: 0.1.0

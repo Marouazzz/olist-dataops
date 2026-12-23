@@ -1,0 +1,115 @@
+# Storage for the 9 Olist CSV files
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: olist-csv
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.airflow.csvStorage }}
+---
+# Storage for Airflow logs and quality reports
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: airflow-home
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.airflow.homeStorage }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airflow
+spec:
+  selector:
+    app: airflow
+  ports:
+    - port: 8080
+---
+# One pod holds the web page and the scheduler, so they share the same files
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow
+spec:
+  replicas: 1
+  # Stop the old version before starting the new one: never two schedulers
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: airflow
+  template:
+    metadata:
+      labels:
+        app: airflow
+    spec:
+      enableServiceLinks: false
+      # Runs first: wait for PostgreSQL, then create Airflow's own tables
+      initContainers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c"]
+          args:
+            - /opt/airflow-venv/bin/airflow db check --retry 30 --retry-delay 5 &&
+              /opt/airflow-venv/bin/airflow db migrate
+          env:
+            {{- include "olist.airflowEnv" . | nindent 12 }}
+          volumeMounts:
+            - name: home
+              mountPath: /opt/airflow
+      containers:
+        # The Airflow web page
+        - name: webserver
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/airflow-venv/bin/airflow", "webserver", "--pid", "/tmp/webserver.pid"]
+          env:
+            {{- include "olist.airflowEnv" . | nindent 12 }}
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: home
+              mountPath: /opt/airflow
+        # Starts the pipeline tasks. They run here, so Spark needs the memory here.
+        - name: scheduler
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/airflow-venv/bin/airflow", "scheduler"]
+          env:
+            {{- include "olist.airflowEnv" . | nindent 12 }}
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 5Gi
+          volumeMounts:
+            - name: home
+              mountPath: /opt/airflow
+            - name: csv
+              mountPath: /app/data/raw
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: airflow-home
+        - name: csv
+          persistentVolumeClaim:
+            claimName: olist-csv
