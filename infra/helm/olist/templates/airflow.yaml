@@ -75,7 +75,7 @@ spec:
             - containerPort: 8080
           readinessProbe:
             httpGet:
-              path: /health
+              path: /broken
               port: 8080
             periodSeconds: 10
             timeoutSeconds: 5
