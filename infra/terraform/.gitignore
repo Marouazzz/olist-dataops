@@ -1,0 +1,5 @@
+# These files contain passwords or are only useful on this computer
+terraform.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/

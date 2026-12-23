@@ -1,0 +1,3 @@
+# Copy this file to terraform.tfvars, then change the password there.
+# terraform.tfvars is ignored by Git, so your password stays on your computer.
+postgres_password = "change_me"
