@@ -103,15 +103,22 @@ jobs:
         run: kind load docker-image "%IMAGE%:%GITHUB_SHA%" --name olist
 
       # Wait until the new version is ready
+      # If it is not ready in time, go back to the previous version
       - name: Deploy the platform
-        run: helm upgrade olist infra/helm/olist -n olist --kube-context kind-olist --set "image.repository=%IMAGE%" --set-string "image.tag=%GITHUB_SHA%" --wait --timeout 10m
+        run: helm upgrade olist infra/helm/olist -n olist --kube-context kind-olist --set "image.repository=%IMAGE%" --set-string "image.tag=%GITHUB_SHA%" --rollback-on-failure --timeout 5m
 
       - name: Deploy the monitoring
-        run: helm upgrade monitoring infra/helm/monitoring -n monitoring --kube-context kind-olist --wait --timeout 10m
+        run: helm upgrade monitoring infra/helm/monitoring -n monitoring --kube-context kind-olist --rollback-on-failure --timeout 5m
 
-      # Show the version that is now running
+      # Show the version that is now running, also after a rollback
       - name: Show the deployed version
+        if: always()
         run: kubectl --context kind-olist get deployment airflow -n olist -o wide
+
+      # List the deployments, including failed ones and rollbacks
+      - name: Show the deployment history
+        if: always()
+        run: helm history olist -n olist --kube-context kind-olist --max 5
 
       - name: Logout from GHCR
         if: always()

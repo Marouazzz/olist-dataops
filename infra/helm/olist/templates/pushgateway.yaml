@@ -9,12 +9,28 @@ spec:
   ports:
     - port: 9091
 ---
+# Storage for the last results, so they survive a restart
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pushgateway-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Mi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: pushgateway
 spec:
   replicas: 1
+  # Two copies can't share the same storage, so stop the old one first
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app: pushgateway
@@ -24,9 +40,15 @@ spec:
         app: pushgateway
     spec:
       enableServiceLinks: false
+      securityContext:
+        fsGroup: 65534
       containers:
         - name: pushgateway
           image: {{ .Values.pushgateway.image }}
+          # Save the results to the storage every minute
+          args:
+            - --persistence.file=/data/metrics
+            - --persistence.interval=1m
           ports:
             - containerPort: 9091
           readinessProbe:
@@ -39,3 +61,10 @@ spec:
               memory: 32Mi
             limits:
               memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: pushgateway-data
